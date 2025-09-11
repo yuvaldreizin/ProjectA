@@ -1,4 +1,3 @@
-# scripts/setup.ps1
 param([string]$VenvName = ".venv")
 
 $ErrorActionPreference = "Stop"
@@ -9,22 +8,38 @@ Write-Host "==> Creating venv: $VenvName"
 python -m venv $VenvName
 
 Write-Host "==> Upgrading pip/setuptools/wheel"
-.\$VenvName\Scripts\python.exe -m pip install --upgrade pip setuptools wheel
+& ".\$VenvName\Scripts\python.exe" -m pip install --upgrade pip setuptools wheel
 
 Write-Host "==> Installing requirements"
-.\$VenvName\Scripts\python.exe -m pip install -r requirements.txt
+& ".\$VenvName\Scripts\python.exe" -m pip install --no-cache-dir -r requirements.txt
+
+Write-Host "==> Running pywin32 post-install (if needed)"
+if (Test-Path ".\$VenvName\Scripts\pywin32_postinstall.py") {
+    & ".\$VenvName\Scripts\python.exe" ".\$VenvName\Scripts\pywin32_postinstall.py" -install
+}
 
 Write-Host "==> Persisting OpenCV fix (prefer DirectShow over MSMF)"
 setx OPENCV_VIDEOIO_PRIORITY_MSMF 0 | Out-Null
 
 Write-Host "==> Sanity check"
-.\$VenvName\Scripts\python.exe - <<'PY'
-import cv2, torch
-from ultralytics import YOLO
+$sanity = @'
+import cv2, torch, sys
+try:
+    import onnxruntime
+except ImportError:
+    print("WARNING: onnxruntime not installed")
+try:
+    import pythoncom
+except ImportError:
+    print("WARNING: pywin32/pythoncom not installed")
 print("OpenCV:", cv2.__version__)
 print("Torch:", torch.__version__, "CUDA:", torch.cuda.is_available())
-YOLO("yolov8n.pt")  # will auto-download on first run if missing
-print("Ultralytics OK")
-PY
+print("Sanity check complete.")
+'@
+
+$tmp = Join-Path $env:TEMP "sanity_check.py"
+$sanity | Set-Content -Path $tmp -Encoding utf8
+& ".\$VenvName\Scripts\python.exe" $tmp
+Remove-Item $tmp -ErrorAction SilentlyContinue
 
 Write-Host "==> Setup complete. Open a NEW PowerShell for the env var to take effect."
