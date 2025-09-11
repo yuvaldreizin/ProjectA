@@ -1,1 +1,48 @@
-.yolo8/*
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+*.pyo
+*.egg-info/
+.python-version
+.ipynb_checkpoints/
+
+# Editors/OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Virtual envs
+.venv/
+venv/
+yolo8/
+.yolo8/
+
+# Ultralytics outputs & big binaries
+runs/
+# model/engine exports & weights
+*.pt
+*.onnx
+*.engine
+*.tflite
+*.mlmodel
+*.ncnn*
+*.bin
+*.param
+
+# Data/media (keep folder via .gitkeep if you need it in repo)
+data/*
+!data/.gitkeep
+dataset/*
+!dataset/.gitkeep
+datasets/*
+!datasets/.gitkeep
+videos/*
+!videos/.gitkeep
+captures/*
+!captures/.gitkeep
+
+# Logs
+logs/
+*.log
