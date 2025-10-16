@@ -4,18 +4,23 @@
 import os, sys, time, threading, queue
 import cv2
 from ultralytics import YOLO
-from sound_output import speak_direction  # expects a text string
+from sound_output import speak_direction
+from depth_estimator import DepthEstimator
 
 # ---------------- CONFIG ----------------
 MODEL_PATH = "yolo8/yolov8n.pt"      # or your trained weights: "runs/detect/train/weights/best.pt"
+DEPTH_MODEL = r"models\depth_anything_v2_vitb_indoor_dynamic (1).onnx"
 OPTIONS    = ["bottle"]        # finite set of allowed labels (must exist in model.names)
 CONF_MIN   = 0.35              # below this -> unknown
 CAM_INDEX  = 0
 FRAME_W, FRAME_H, FPS_REQ = 640, 480, 30
 SPEAK_INTERVAL = 2.0           # seconds (cadence for speech)
+DEPTH_INTERVAL = 10.0          # seconds (how often to compute depth)
 DISAPPEAR_SECS = 1.0           # seconds without detections => "item disappeared"
 UNKNOWN_TAG = "unknown"
 FORCE_DIRECTSHOW = True        # fixes MSMF grab issues on Windows
+ENABLE_DEPTH = True            # Set to False to disable depth estimation (saves CPU/memory)
+KNOWN_HEIGHTS = {"bottle": 0.25, "cup": 0.10}  # known object heights for depth calibration
 # ---------------------------------------
 
 # Unbuffer console prints (so you see logs immediately)
@@ -56,6 +61,37 @@ class Speaker:
 
 speaker = Speaker()
 
+# ---------- Depth callback for audio announcements ----------
+def announce_distance(distance_meters):
+    """Callback to announce distance when computed."""
+    if distance_meters < 1.0:
+        # Convert to centimeters for short distances
+        cm = int(distance_meters * 100)
+        text = f"{cm} centimeters"
+    else:
+        text = f"{distance_meters:.1f} meters"
+    speaker.say(text)
+
+# ---------- Initialize depth estimator ----------
+depth_estimator = None
+if ENABLE_DEPTH:
+    try:
+        depth_estimator = DepthEstimator(
+            model_path=DEPTH_MODEL,
+            compute_interval=DEPTH_INTERVAL,
+            known_heights=KNOWN_HEIGHTS,
+            model_input_size=384,
+            smooth_alpha=0.6,
+            on_distance_callback=announce_distance
+        )
+        print(f"[INFO] Depth estimation enabled (interval: {DEPTH_INTERVAL}s)", flush=True)
+    except Exception as e:
+        print(f"[WARN] Failed to initialize depth estimator: {e}", flush=True)
+        print("[INFO] Continuing without depth estimation...", flush=True)
+        depth_estimator = None
+else:
+    print("[INFO] Depth estimation disabled", flush=True)
+
 # ---------- Load model & class map ----------
 model = YOLO(MODEL_PATH)
 id2name = model.names                      # e.g., {0:'person', 39:'bottle', ...}
@@ -65,13 +101,36 @@ if missing:
     print(f"[WARN] Not in this model's label set: {missing}", flush=True)
 ALLOWED_IDS = {name2id[n] for n in OPTIONS if n in name2id}
 
-def region_of(x_center: int, width: int) -> str:
-    third = width // 3
-    if x_center < third:
-        return "left"
-    if x_center >= 2 * third:
-        return "right"
-    return "center"
+def region_of(x_center: int, y_center: int, width: int, height: int) -> str:
+    """Determine region in a 3x3 grid based on x,y position."""
+    third_w = width // 3
+    third_h = height // 3
+    
+    # Horizontal position
+    if x_center < third_w:
+        h_pos = "left"
+    elif x_center >= 2 * third_w:
+        h_pos = "right"
+    else:
+        h_pos = "center"
+    
+    # Vertical position
+    if y_center < third_h:
+        v_pos = "top"
+    elif y_center >= 2 * third_h:
+        v_pos = "bottom"
+    else:
+        v_pos = "middle"
+    
+    # Combine positions
+    if v_pos == "middle" and h_pos == "center":
+        return "center"
+    elif v_pos == "middle":
+        return h_pos  # "left" or "right"
+    elif h_pos == "center":
+        return v_pos  # "top" or "bottom"
+    else:
+        return f"{v_pos} {h_pos}"  # "top left", "bottom right", etc.
 
 def best_allowed_detection(res, conf_min=CONF_MIN):
     """Return (found:bool, region:str|None, conf:float|None, box tuple|None)."""
@@ -86,7 +145,8 @@ def best_allowed_detection(res, conf_min=CONF_MIN):
         x1, y1, x2, y2 = map(int, b.xyxy[0].tolist())
         if (best is None) or (conf > best[2]):
             x_center = (x1 + x2) // 2
-            best = (region_of(x_center, FRAME_W), (x1, y1, x2, y2), conf)
+            y_center = (y1 + y2) // 2
+            best = (region_of(x_center, y_center, FRAME_W, FRAME_H), (x1, y1, x2, y2), conf)
     if best is None:
         return False, None, None, None
     region, box, conf = best
@@ -101,7 +161,8 @@ cap.set(cv2.CAP_PROP_FPS,         FPS_REQ)
 if not cap.isOpened():
     raise SystemExit(f"Failed to open camera index {CAM_INDEX}")
 
-print(f"[INFO] Options={OPTIONS} | conf_min={CONF_MIN} | speak every {SPEAK_INTERVAL}s", flush=True)
+depth_status = "ON" if ENABLE_DEPTH and depth_estimator is not None else "OFF"
+print(f"[INFO] Options={OPTIONS} | conf_min={CONF_MIN} | speak every {SPEAK_INTERVAL}s | depth={depth_status}", flush=True)
 
 # ---------- State for logic ----------
 last_region = None           # str: left/center/right
@@ -140,6 +201,10 @@ while True:
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 200, 0), 2)
         last_region = region
         last_seen_t = t0
+        
+        # Update depth estimator with current frame, box, and class name (if enabled)
+        if depth_estimator is not None:
+            depth_estimator.update(frame, box, OPTIONS[0])
 
     # FPS overlay
     dt = max(time.time() - t0, 1e-6)
@@ -198,3 +263,8 @@ while True:
 
 cap.release()
 cv2.destroyAllWindows()
+
+# Clean up depth estimator thread
+if depth_estimator is not None:
+    depth_estimator.stop()
+    print("[INFO] Depth estimator stopped", flush=True)
