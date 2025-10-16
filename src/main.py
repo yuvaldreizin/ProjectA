@@ -9,7 +9,7 @@ from depth_estimator import DepthEstimator
 
 # ---------------- CONFIG ----------------
 MODEL_PATH = "yolo8/yolov8n.pt"      # or your trained weights: "runs/detect/train/weights/best.pt"
-DEPTH_MODEL = r"models\depth_anything_v2_vitb_indoor_dynamic (1).onnx"
+DEPTH_MODEL = r"models\depth_anything_v2_vitb_indoor_dynamic.onnx"
 OPTIONS    = ["bottle"]        # finite set of allowed labels (must exist in model.names)
 CONF_MIN   = 0.35              # below this -> unknown
 CAM_INDEX  = 0
