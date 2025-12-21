@@ -32,6 +32,16 @@ try:
     import pythoncom
 except ImportError:
     print("WARNING: pywin32/pythoncom not installed")
+try:
+    import pyaudio
+    print("PyAudio: OK (for audio recording)")
+except ImportError:
+    print("WARNING: pyaudio not installed (audio recording disabled)")
+try:
+    import moviepy
+    print("MoviePy:", moviepy.__version__, "(for video+audio merging)")
+except ImportError:
+    print("WARNING: moviepy not installed (audio/video will be saved separately)")
 print("OpenCV:", cv2.__version__)
 print("Torch:", torch.__version__, "CUDA:", torch.cuda.is_available())
 print("Sanity check complete.")

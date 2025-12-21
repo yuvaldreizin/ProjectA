@@ -16,12 +16,12 @@ Thumbs.db
 # Virtual envs
 .venv/
 venv/
-yolo8/
-.yolo8/
 
 # Ultralytics outputs & big binaries
 runs/
-# model/engine exports & weights
+
+# Model files (large binaries - download separately)
+# We keep specific models out of git but document which ones are needed in README
 *.pt
 *.onnx
 *.engine
@@ -30,6 +30,10 @@ runs/
 *.ncnn*
 *.bin
 *.param
+
+# Allow yolo8 directory structure (but still ignore .pt files inside)
+!yolo8/
+!models/
 
 # Data/media (keep folder via .gitkeep if you need it in repo)
 data/*
