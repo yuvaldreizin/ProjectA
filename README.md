@@ -75,8 +75,10 @@ This project requires two model files (not included in git due to size):
 - Place in: `yolo8/` folder
 
 **2. Depth Model** (Depth Estimation)
-- File: `models/depth_anything_v2_vitb_indoor_dynamic.onnx` (~100MB)
-- Download: From Depth Anything V2 releases or convert from PyTorch
+- File: `models/depth_anything_v2_vitb_indoor_dynamic.onnx` (371 MB)
+- Source: [Depth-Anything-ONNX v2.0.0](https://github.com/fabio-sim/Depth-Anything-ONNX/releases)
+- **Auto-downloads** when running `setup.ps1`
+- Or download manually: [Direct Link](https://github.com/fabio-sim/Depth-Anything-ONNX/releases/download/v2.0.0/depth_anything_v2_vitb_indoor_dynamic.onnx)
 - Place in: `models/` folder
 
 ### Setup (Quick Start)
@@ -97,6 +99,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
 This will:
 - Create a Python virtual environment (`.venv/`)
 - Install all required dependencies (PyTorch, OpenCV, Ultralytics, ONNX Runtime, etc.)
+- **Download the depth model** (371 MB - may take a few minutes)
 - Configure OpenCV settings for Windows
 
 3. Activate the virtual environment:
@@ -104,9 +107,9 @@ This will:
 .\.venv\Scripts\Activate.ps1
 ```
 
-4. Place the required model files:
-   - `yolo8/yolov8n.pt` - Will auto-download on first run
-   - `models/depth_anything_v2_vitb_indoor_dynamic.onnx` - Must be obtained separately
+4. Models are automatically handled:
+   - `yolo8/yolov8n.pt` - Auto-downloads on first run
+   - `models/depth_anything_v2_vitb_indoor_dynamic.onnx` - Downloaded by setup.ps1
 
 5. Run the main application:
 ```bash
@@ -130,7 +133,16 @@ python -m venv venv
 pip install -r requirements.txt
 ```
 
-3. Place model files (see "Required Models" section above)
+3. Download the depth model manually (371 MB):
+```powershell
+# Create models directory
+New-Item -ItemType Directory -Force -Path models
+
+# Download depth model
+Invoke-WebRequest -Uri "https://github.com/fabio-sim/Depth-Anything-ONNX/releases/download/v2.0.0/depth_anything_v2_vitb_indoor_dynamic.onnx" -OutFile "models\depth_anything_v2_vitb_indoor_dynamic.onnx"
+```
+
+Or download manually from browser: [Direct Link](https://github.com/fabio-sim/Depth-Anything-ONNX/releases/download/v2.0.0/depth_anything_v2_vitb_indoor_dynamic.onnx)
 
 4. Run the application:
 ```bash
@@ -139,7 +151,10 @@ python src/main.py
 
 ---
 
-**Note:** The YOLO model (`yolov8n.pt`) will auto-download on first run if not present. The depth model must be obtained separately (see "Required Models" section).
+**Note:** 
+- YOLO model (`yolov8n.pt`) auto-downloads on first run
+- Depth model auto-downloads when running `setup.ps1` (automated setup)
+- For manual setup, see download commands above
 
 ---
 
@@ -216,65 +231,56 @@ To record TTS announcements with video:
 
 ---
 
-## How It Works
+## Hardware Setup (ESP32-CAM)
 
-### Depth Estimation Pipeline
+This project uses **ESP32-CAM** as the IP camera for streaming video over WiFi/network.
 
-The system uses a hybrid approach combining deep learning and classical computer vision:
+### 📦 Hardware Package
 
-1. **Depth Anything V2 (Neural Network)**
-   - Processes camera frames to generate relative depth maps
-   - ONNX runtime for efficient CPU inference
-   - 384x384 input resolution
+All ESP32-CAM hardware setup, wiring diagrams, Arduino code, and configuration instructions are provided in:
 
-2. **Pinhole Camera Model (Physics)**
-   - Calculates metric distance using: `distance = (focal_length × object_height) / pixel_height`
-   - Uses known object heights for calibration
+**`CameraWebServer.zip`**
 
-3. **Scale Calibration**
-   - Combines both methods to compute scale factor: `scale = pinhole_distance / model_depth`
-   - Continuously refines scale over multiple detections
-   - First 5 detections: fast learning (50% weight)
-   - After 5 detections: stable updates (20% weight)
+This ZIP file contains README with complete hardware setup instructions
 
-### State Machine for Depth Announcements
 
-The system uses a state machine to intelligently decide when to announce depth:
+### Quick Hardware Overview
 
-**State 1: First Detection**
-- Trigger: Object detected for the first time
-- Action: Announce immediately
-- Example: "40 centimeters"
+**Components needed:**
+- ESP32-CAM module
+- WiFi network
 
-**State 2: Big Change (≥30%)**
-- Trigger: Distance changed ≥30% from last announcement
-- Check: Every 2.5 seconds
-- Action: Announce immediately and reset timer
-- Example: Distance changed from 50cm to 70cm (40% change)
+### Testing Your ESP32-CAM Stream
 
-**State 3: Periodic Update (5s timeout)**
-- Trigger: 5 seconds passed since last announcement
-- Action: Force announcement regardless of change
-- Example: Distance changed only 5% but 5 seconds elapsed
+After hardware setup, test the stream:
 
-**State 4: Silent**
-- Trigger: Change <30% AND <5 seconds elapsed
-- Action: Wait and continue monitoring
-
-### Timeline Example
-
+**Method 1: Web Browser**
 ```
-Time    Event                   Depth    Change    State           Action
------   ----------------------  -------  --------  --------------  -----------------------
-0.0s    Object detected         0.50m    --        First Detection Announce "50 centimeters"
-2.0s    Direction update        --       --        --              Announce "left"
-2.5s    Depth check             0.51m    2%        Silent          No announcement
-4.0s    Direction update        --       --        --              Announce "left"
-5.0s    Depth check             0.52m    4%        Periodic        Announce "52 centimeters"
-7.5s    Depth check             0.53m    2%        Silent          No announcement
-10.0s   Depth check             0.54m    4%        Periodic        Announce "54 centimeters"
-12.5s   Depth check             0.75m    39%       Big Change      Announce "75 centimeters"
+http://192.168.1.100:81/stream
 ```
+You should see live video feed.
+
+
+**Method 2: Configure in Application**
+Edit `src/main.py`:
+```python
+USE_STREAM = True
+STREAM_IP = "192.168.1.100"    # Your ESP32-CAM IP
+STREAM_PORT = "81"
+STREAM_PATH = "/stream"
+```
+
+### 📖 For Complete Hardware Instructions
+
+**Extract and read:** `CameraWebServer.zip`
+
+This contains everything you need for:
+- Physical wiring and connections
+- Arduino IDE setup
+- Firmware upload
+- WiFi configuration
+- Network troubleshooting
+- Camera optimization
 
 ---
 
@@ -287,7 +293,7 @@ ProjectA/
 │   ├── depth_estimator.py         # Depth estimation module
 │   └── sound_output.py            # Text-to-speech module
 ├── models/
-│   └── depth_anything_v2_vitb_indoor_dynamic.onnx  # Depth model (download separately)
+│   └── depth_anything_v2_vitb_indoor_dynamic.onnx  # Depth model (auto-downloads from GitHub)
 ├── yolo8/
 │   └── yolov8n.pt                 # YOLO model (download separately)
 ├── recordings/                     # Recorded videos (auto-created)
@@ -308,66 +314,7 @@ ProjectA/
 
 ---
 
-## Usage
-
-### Basic Setup (ESP32-CAM)
-
-```python
-# Configure in src/main.py
-USE_STREAM = True
-STREAM_IP = "192.168.1.100"
-STREAM_PORT = "81"
-STREAM_PATH = "/stream"
-```
-
-**Test stream first:**
-- Browser: `http://192.168.1.100:81/stream`
-- Or run: `python test_stream.py`
-
-**Expected behavior:**
-- Detects configured objects in camera feed
-- Announces position: "Item detected. It's to your left."
-- Announces distance: "45 centimeters"
-- Direction updates every 2 seconds
-- Depth updates every 2.5-5 seconds based on change
-
-### Recording Video + Audio
-
-**To record what you see and hear:**
-
-1. **Start recording:** Press `r` key
-   - You'll see a red "REC" indicator with timer
-   - Message: `[RECORDING] Started (with audio) at X.X FPS`
-
-2. **Stop recording:** Press `r` key again
-   - Video and audio automatically merge
-   - Saved to: `recordings/recording_YYYYMMDD_HHMMSS.mp4`
-
-3. **Find your recordings:**
-   - Location: `ProjectA/recordings/` folder
-   - Format: MP4 with H.264 video + AAC audio
-   - Includes: All visual elements (detections, FPS, status) + TTS voice
-
-**Note:** Recording captures speaker output (not microphone), so you'll hear the TTS announcements ("left", "right", "scanning", distances) in the video.
-
-### Depth Map Visualization (Optional)
-
-To see what Depth Anything V2 "sees":
-
-1. Set `SHOW_DEPTH_MAP = True` in `src/main.py`
-2. Run the application
-3. Two windows will appear:
-   - **Main window:** Camera view with detections
-   - **Depth Map:** Color-coded depth (RED=close, BLUE=far)
-
-Useful for:
-- Understanding depth estimation
-- Debugging distance accuracy
-- Visualizing 3D scene understanding
-
-### Development/Debug Mode
-
-For development without IP camera, set `USE_STREAM = False` in `src/main.py` to use webcam (index 0).
+## Running the Application
 
 ### Keyboard Controls
 
@@ -376,42 +323,18 @@ For development without IP camera, set `USE_STREAM = False` in `src/main.py` to 
 | `r` | Start/Stop recording (video + audio) |
 | `q` or `ESC` | Quit application |
 
----
+### Expected Behavior
 
-## Calibration
+Once running, the application will:
+- Detect configured objects in camera feed
+- Announce position: "Item detected. It's to your left."
+- Announce distance: "45 centimeters"
+- Direction updates every 2 seconds
+- Depth updates every 2.5-5 seconds based on change
 
-### Depth Calibration
+### Development Mode
 
-If depth readings are inaccurate:
-
-**Method 1: Adjust Camera Field of View**
-```python
-CAMERA_HFOV = 70.0  # Try values: 60, 65, 70, 75, 80
-```
-- Lower FOV (60°) → Reports larger distances
-- Higher FOV (80°) → Reports smaller distances
-
-**Method 2: Adjust Object Heights**
-```python
-# Measure your actual object height
-KNOWN_HEIGHTS = {"bottle": 0.28}  # If your bottle is 28cm
-```
-
-**Method 3: Let it Converge**
-The scale factor improves automatically over multiple detections. After 5-10 detections, accuracy stabilizes.
-
-### Finding Optimal Settings
-
-1. Measure actual distance with tape measure (e.g., 50cm)
-2. Run application and check terminal output:
-   ```
-   [DEPTH DEBUG] h_px=215.0, H_real=0.25m, z_pinhole=0.40m, ...
-   [DEPTH] Distance: 0.40 m
-   ```
-3. If reported distance is wrong:
-   - If consistently too small: increase CAMERA_HFOV
-   - If consistently too large: decrease CAMERA_HFOV
-   - Or adjust object height in KNOWN_HEIGHTS
+For development without IP camera, set `USE_STREAM = False` in `src/main.py` to use webcam (index 0).
 
 ---
 
@@ -492,41 +415,6 @@ If `[DEPTH ANNOUNCE]` appears but `[SAY]` doesn't, the speaker queue is dropping
 
 ---
 
-## Advanced Configuration
-
-### Performance Tuning
-
-**Faster Processing:**
-```python
-model_input_size = 320      # Default: 384 (lower = faster)
-DEPTH_INTERVAL = 5.0       # Check less frequently
-```
-
-**Better Accuracy:**
-```python
-model_input_size = 448      # Higher resolution
-CONF_MIN = 0.25            # Stricter confidence
-```
-
-### Announcement Behavior
-
-**More Frequent Depth Updates:**
-```python
-DEPTH_MAX_SILENT = 3.0     # Announce every 3 seconds
-```
-
-**More Sensitive to Changes:**
-```python
-DEPTH_CHANGE_THRESHOLD = 0.20  # 20% change triggers announcement
-```
-
-**Less Frequent Direction Updates:**
-```python
-SPEAK_INTERVAL = 5.0       # Every 5 seconds
-```
-
----
-
 ## Technical Details
 
 ### Models
@@ -541,6 +429,7 @@ SPEAK_INTERVAL = 5.0       # Every 5 seconds
 - Indoor scene optimization
 - Relative depth output
 - ONNX Runtime for cross-platform inference
+- Source: [fabio-sim/Depth-Anything-ONNX](https://github.com/fabio-sim/Depth-Anything-ONNX/releases)
 
 ### Dependencies
 
@@ -560,97 +449,9 @@ Audio & Recording:
 
 See `requirements.txt` for complete dependency list.
 
-### System Requirements
-
-**Minimum:**
-- CPU: Intel i5 or equivalent
-- RAM: 4GB
-- Storage: 2GB free space
-- OS: Windows 10/11
-
-**Recommended:**
-- CPU: Intel i7 or equivalent
-- RAM: 8GB+
-
----
-
-## ESP32-CAM Setup
-
-Common ESP32-CAM configurations:
-
-| Setting | Value | Notes |
-|---------|-------|-------|
-| Default IP | 192.168.1.100 | Check serial monitor or router |
-| Port | 81 | Some firmware uses port 80 |
-| Stream Path | /stream | Standard MJPEG endpoint |
-| Full URL | http://192.168.1.100:81/stream | Test in browser |
-
-**Finding ESP32-CAM IP:**
-- Check serial monitor during boot
-- Look in router's DHCP client list
-- Use network scanner (e.g., Advanced IP Scanner)
-
----
-
-## Cleanup / Unused Files
-
-If you cloned this repository and see extra files, you can safely delete:
-
-### Unused Demo Scripts
-- `webcam_depth.py` - Old demo (replaced by `src/main.py`)
-- `yolo_depth_demo_metric.py` - Old demo
-- `src/main_full_interface.py` - Duplicate/old version
-- `src/stream_config.py` - Unused config file
-
-### Unused Model Files
-- `yolov8n.pt` (root directory) - Duplicate, use `yolo8/yolov8n.pt` instead
-- `yolo8/yolov8n.onnx` - ONNX versions (we use PyTorch `.pt`)
-- `yolo8/yolov8n_fp16.onnx`
-- `yolo8/yolov8n_480_fp16.onnx`
-- `models/depth_anything_v2_vitb_indoor_dynamic_fp16.onnx` - FP16 version (we use FP32)
-
-### Development Folders (Safe to Delete)
-- `Depth-Anything-V2/` - Original source code (we only use ONNX model)
-- `esp32_camera_demo/` - ESP32 firmware (separate project)
-- `venv/` or `.venv/` - Virtual environment (recreate with `setup.ps1`)
-- `.vscode/` - Editor settings
-
-**Quick cleanup command (PowerShell):**
-```powershell
-Remove-Item webcam_depth.py, yolo_depth_demo_metric.py, yolov8n.pt -ErrorAction SilentlyContinue
-Remove-Item src/main_full_interface.py, src/stream_config.py -ErrorAction SilentlyContinue
-Remove-Item yolo8/*.onnx -ErrorAction SilentlyContinue
-Remove-Item -Recurse -Force Depth-Anything-V2, esp32_camera_demo -ErrorAction SilentlyContinue
-```
-
----
-
-## Contributing
-
-Contributions are welcome. Areas for improvement:
-- Additional object detection classes
-- GPU acceleration support
-- Mobile app integration
-- Web-based interface
-- Advanced analytics and logging
-- Multi-camera support
-
----
-
-
 ## Acknowledgments
 
 - YOLOv8: Ultralytics team
 - Depth Anything V2: Original research paper authors
 - ONNX Runtime: Microsoft
 - OpenCV: Open Source Computer Vision Library
-
----
-
-## Contact
-
-For issues or questions, please check:
-1. Troubleshooting section above
-2. Terminal output for error messages
-3. Configuration settings in `src/main.py`
-4. Additional documentation in repository

@@ -18,6 +18,25 @@ if (Test-Path ".\$VenvName\Scripts\pywin32_postinstall.py") {
     & ".\$VenvName\Scripts\python.exe" ".\$VenvName\Scripts\pywin32_postinstall.py" -install
 }
 
+Write-Host "==> Downloading depth model (371 MB, this may take a few minutes)..."
+$depthModelPath = "models\depth_anything_v2_vitb_indoor_dynamic.onnx"
+$depthModelUrl = "https://github.com/fabio-sim/Depth-Anything-ONNX/releases/download/v2.0.0/depth_anything_v2_vitb_indoor_dynamic.onnx"
+
+if (-Not (Test-Path $depthModelPath)) {
+    Write-Host "   Depth model not found, downloading from GitHub..."
+    New-Item -ItemType Directory -Force -Path "models" | Out-Null
+    try {
+        Invoke-WebRequest -Uri $depthModelUrl -OutFile $depthModelPath -UseBasicParsing
+        Write-Host "   Depth model downloaded successfully"
+    } catch {
+        Write-Host "   Failed to download depth model: $_"
+        Write-Host "   Please download manually from:"
+        Write-Host "   $depthModelUrl"
+    }
+} else {
+    Write-Host "   Depth model already exists"
+}
+
 Write-Host "==> Persisting OpenCV fix (prefer DirectShow over MSMF)"
 setx OPENCV_VIDEOIO_PRIORITY_MSMF 0 | Out-Null
 

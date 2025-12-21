@@ -96,10 +96,12 @@ The application needs two model files (not included in git due to size):
 - Or manually download: [YOLOv8n](https://github.com/ultralytics/assets/releases/download/v0.0.0/yolov8n.pt)
 - Place in: `yolo8/` folder
 
-**2. Depth Model (Manual download required)**
+**2. Depth Model (Auto-downloads)**
 - File: `models/depth_anything_v2_vitb_indoor_dynamic.onnx`
-- Size: ~100MB
-- Download from Depth Anything V2 releases or convert from PyTorch
+- Size: 371 MB
+- Source: [Depth-Anything-ONNX v2.0.0](https://github.com/fabio-sim/Depth-Anything-ONNX/releases)
+- **Automatically downloaded** by `setup.ps1`
+- Manual download: [Direct Link](https://github.com/fabio-sim/Depth-Anything-ONNX/releases/download/v2.0.0/depth_anything_v2_vitb_indoor_dynamic.onnx)
 - Place in: `models/` folder
 
 **Create directories if needed:**
